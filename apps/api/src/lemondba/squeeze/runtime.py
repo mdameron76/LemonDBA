@@ -165,7 +165,7 @@ class InferenceRuntime:
             raise InferenceUnavailable(
                 "no_models",
                 "the inference server reports no downloaded chat models; pull one first "
-                "(for example `lemonade pull Qwen3-4B-GGUF`)",
+                "(for example `lemonade pull Qwen3-4B-Instruct-2507-GGUF`)",
             )
 
         wanted = (await self.selections()).get(role) or (await self.selections()).get(
@@ -191,7 +191,7 @@ class InferenceRuntime:
             if not probe.ok:
                 refusals.append(f"{model.id}: tool calling check failed ({probe.detail})")
                 continue
-            window, source = self._context_window(model)
+            window, source = await self._context_window(model)
             return ResolvedModel(model, verdict, probe, window, source, status)
         code = (
             "model_not_local"
@@ -200,7 +200,18 @@ class InferenceRuntime:
         )
         raise InferenceUnavailable(code, "no usable model: " + " | ".join(refusals))
 
-    def _context_window(self, model: ModelInfo) -> tuple[int, str]:
+    async def _context_window(self, model: ModelInfo) -> tuple[int, str]:
+        """The context the model is loaded with, as the server reports it.
+
+        The server reports it only for a loaded model. The tool-calling check loads the
+        model, so when discovery ran before that, ask once more.
+        """
+        if not model.context_window:
+            try:
+                fresh = await self.provider.list_models()
+            except InferenceError:
+                fresh = []
+            model.context_window = next((m.context_window for m in fresh if m.id == model.id), None)
         if model.context_window:
             return model.context_window, "server_reported"
         return self.settings.context_window_fallback, "configured_fallback"

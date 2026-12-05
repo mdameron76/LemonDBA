@@ -136,7 +136,10 @@ class LemonadeProvider:
             if not isinstance(item, dict) or not item.get("id"):
                 continue
             size = item.get("size")
-            context = item.get("max_context_window") or item.get("context_length")
+            # context_length is the context the model is loaded with right now. It is absent
+            # until the model is loaded. max_context_window is what the model could support,
+            # not what the server will accept, so it must not be used for prompt budgeting.
+            context = item.get("context_length")
             models.append(
                 ModelInfo(
                     id=str(item["id"]),

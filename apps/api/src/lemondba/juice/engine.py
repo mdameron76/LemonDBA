@@ -581,12 +581,14 @@ class InvestigationEngine:
             for e in run.evidence.values()
         ]
 
-    def _evidence_char_budget(self, run: _Run) -> int:
-        """Characters available per evidence record in the conclusion prompt."""
+    def _evidence_char_budget(self, run: _Run, records: int | None = None) -> int:
+        """Characters available per evidence record in a prompt that shows `records` of them
+        (all of the investigation's evidence by default)."""
         assert run.resolved is not None
         input_tokens = run.resolved.context_window - self.settings.max_output_tokens - 1200
         total_chars = max(int(input_tokens * CHARS_PER_TOKEN), 2000)
-        return max(total_chars // max(len(run.evidence), 1), 800)
+        shown = len(run.evidence) if records is None else records
+        return max(total_chars // max(shown, 1), 800)
 
     # --- model calls -------------------------------------------------------------
 
@@ -733,10 +735,10 @@ class InvestigationEngine:
         self, run: _Run, claims: list[Claim], verdicts: dict[str, ClaimVerdict]
     ) -> bool:
         cited = {e for claim in claims for e in claim.evidence_ids if e in run.evidence}
+        # Only cited records are shown, so the budget is shared among those alone.
+        budget = self._evidence_char_budget(run, len(cited))
         blocks = [
-            prompts.evidence_block(
-                run.evidence[e].for_model(max_rows=20, max_chars=self._evidence_char_budget(run))
-            )
+            prompts.evidence_block(run.evidence[e].for_model(max_rows=20, max_chars=budget))
             for e in sorted(cited)
         ]
         payload = [
@@ -849,30 +851,42 @@ class InvestigationEngine:
         root_verdict = verdicts.get("root_cause")
         root_payload: dict[str, Any] | None = None
         missing = list(conclusion.missing_evidence)
+        rule_dicts = [f.as_dict() for f in run.rule_findings]
+        evidence_tools = {eid: e.tool_name for eid, e in run.evidence.items()}
         if root is not None and root_verdict is not None:
+            withheld = False
+            if root_verdict.status == verifier.UNSUPPORTED:
+                if root_verdict.disputed_by_model and verifier.rule_corroborates(
+                    root_text=root.statement,
+                    root_evidence_ids=root.evidence_ids,
+                    rule_findings=rule_dicts,
+                    evidence_tools=evidence_tools,
+                ):
+                    # Only the model verifier objected, and a deterministic rule found the
+                    # same session from the same evidence. Keep it, marked as disputed.
+                    verifier.keep_disputed_root_cause(root_verdict)
+                else:
+                    # The proposed cause is not backed by evidence: do not present it as one.
+                    determination = "insufficient_evidence"
+                    withheld = True
+                    missing.append(
+                        "The model proposed a root cause that its cited evidence does not support."
+                    )
             root_payload = {
                 "statement": root.statement,
                 "evidence_ids": root.evidence_ids,
                 "verification_status": root_verdict.status,
                 "verification_notes": root_verdict.notes,
-                "withheld": False,
+                "withheld": withheld,
             }
-            if root_verdict.status == verifier.UNSUPPORTED:
-                # The proposed cause is not backed by evidence: do not present it as one.
-                determination = "insufficient_evidence"
-                root_payload["withheld"] = True
-                missing.append(
-                    "The model proposed a root cause that its cited evidence does not support."
-                )
 
-        rule_dicts = [f.as_dict() for f in run.rule_findings]
         confidence, basis = verifier.assess_confidence(
             determination=determination,
             root_verdict=root_verdict if determination == "root_cause_identified" else None,
             root_evidence_ids=root.evidence_ids if root else [],
             other_verdicts=[v for k, v in verdicts.items() if k != "root_cause"],
             rule_findings=rule_dicts,
-            evidence_tools={eid: e.tool_name for eid, e in run.evidence.items()},
+            evidence_tools=evidence_tools,
             root_text=root.statement if root else "",
         )
         if not llm_verified and self.settings.investigation_llm_verifier:

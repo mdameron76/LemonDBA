@@ -44,8 +44,8 @@ database.
 | Bounded supervisor with limits and cancellation | Verified with scripted models |
 | Evidence-linked results and citation verification | Verified with scripted models |
 | Scenario A (live blocking) detected and investigated end to end | Verified on the deterministic path and with the test mock |
-| Lemonade provider (discovery, streaming tool calls, metrics, strict local policy) | Written against the documented API; contract-tested with stubbed HTTP; **not yet run against a live Lemonade server** |
-| Scenario A with a real local model | **Blocked**: Lemonade is not installed on the development machine |
+| Lemonade provider (discovery, streaming tool calls, metrics, strict local policy) | Verified against Lemonade Server 2026.50.5 on Windows (live tests pass). One defect found and fixed: prompts were budgeted to the model's maximum context instead of the context it was loaded with |
+| Scenario A with a real local model | Verified once with `Qwen3-4B-Instruct-2507-GGUF` on a CPU-class machine: correct root cause, all citations valid, rated `partially_supported`, about ten minutes. Not yet run on AMD NPU or GPU hardware |
 | Investigation workspace UI | Implemented (`apps/web`); unit and contract tested; checked by hand in a browser against the live stack and Scenario A. No automated browser tests yet |
 
 Exit criteria for Phase 1: the 17-step MVP acceptance workflow passes with a real model
@@ -94,5 +94,6 @@ served by Lemonade, with the mock provider disabled.
 
 ## Acceptance criteria (MVP workflow)
 
-Tracked in the README under "Status". The criteria that need a real model are open until
-Lemonade is installed; the rest are covered by automated tests.
+Tracked in the README under "Status". The criteria that need a real model have been
+exercised once on one machine with one model (see the table above). Offline operation and
+other hardware remain open; the rest are covered by automated tests.

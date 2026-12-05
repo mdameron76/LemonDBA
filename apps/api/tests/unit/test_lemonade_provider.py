@@ -43,7 +43,10 @@ MODELS = {
             "labels": ["chat", "tool-calling", "reasoning"],
             "downloaded": True,
             "size": 2.6,
-            "max_context_window": 8192,
+            # As Lemonade 2026.50.5 reports a loaded model: the context it is loaded with,
+            # and the far larger context the model could support.
+            "context_length": 4096,
+            "max_context_window": 262144,
         },
         {
             "id": "fireworks.big",
@@ -125,8 +128,15 @@ async def test_model_discovery_keeps_server_metadata() -> None:
     local, cloud = models
     assert local.id == "Qwen3-4B-GGUF" and local.recipe == "llamacpp"
     assert local.tool_calling_label and local.downloaded is True
-    assert local.context_window == 8192 and local.size_gb == 2.6
+    assert local.context_window == 4096 and local.size_gb == 2.6
     assert cloud.cloud_provider == "fireworks" and cloud.downloaded is None
+
+
+async def test_context_window_is_unknown_until_the_model_is_loaded() -> None:
+    """An unloaded model reports only what it could support; that is not a usable limit."""
+    unloaded = {"data": [{"id": "m", "recipe": "llamacpp", "max_context_window": 262144}]}
+    (model,) = await provider(lambda r: httpx.Response(200, json=unloaded)).list_models()
+    assert model.context_window is None
 
 
 async def test_api_key_is_sent_as_bearer_token() -> None:

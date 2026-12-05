@@ -4,6 +4,11 @@ The deterministic pass here does not trust the model at all: it checks every cla
 citations against the evidence actually stored for the investigation, and checks that
 session identifiers named in a claim really occur in the evidence it cites. The optional
 model-based pass (run by the engine) can only lower a claim's standing, never raise it.
+
+A model verifier is fallible in the other direction too: a small model will reject a correct
+root cause. So when the model verifier alone rejects a root cause whose citations hold and
+which a deterministic rule independently corroborates, the engine keeps the root cause,
+records the dispute and caps confidence at "partially supported" (see `rule_corroborates`).
 """
 
 from __future__ import annotations
@@ -45,6 +50,8 @@ class ClaimVerdict:
     notes: list[str] = field(default_factory=list)
     valid_citations: int = 0
     invalid_citations: int = 0
+    # True when the deterministic checks passed and only the model verifier rejected it.
+    disputed_by_model: bool = False
 
 
 def _pids_in(value: Any, *, key: str = "") -> set[int]:
@@ -113,9 +120,55 @@ def merge_model_verdict(verdict: ClaimVerdict, model_status: str, note: str) -> 
     if verdict.status == CITATIONS_VERIFIED and model_status == SUPPORTED:
         verdict.status = SUPPORTED
     elif _RANK[model_status] < _RANK[verdict.status]:
+        verdict.disputed_by_model = model_status == UNSUPPORTED and verdict.status in (
+            CITATIONS_VERIFIED,
+            SUPPORTED,
+        )
         verdict.status = model_status
     if note:
         verdict.notes.append(f"verifier: {note}"[:400])
+
+
+def _same_observation(
+    finding: dict[str, Any], root_evidence_ids: list[str], tools: Mapping[str, str]
+) -> bool:
+    """A rule finding and the root cause cite the same record, or the same diagnostic."""
+    root_ids = set(root_evidence_ids)
+    root_tools = {tools[e] for e in root_ids if e in tools}
+    ids = set(finding.get("evidence_ids", []))
+    return bool(ids & root_ids or {tools[e] for e in ids if e in tools} & root_tools)
+
+
+def rule_corroborates(
+    *,
+    root_text: str,
+    root_evidence_ids: list[str],
+    rule_findings: list[dict[str, Any]],
+    evidence_tools: Mapping[str, str] | None = None,
+) -> bool:
+    """True when a deterministic rule names the same blocking session as the root cause,
+    from the same evidence or diagnostic. Deliberately strict: the root cause must name the
+    session explicitly."""
+    named = mentioned_pids(root_text)
+    for finding in rule_findings:
+        blocker = (finding.get("facts") or {}).get("blocking_pid")
+        if (
+            isinstance(blocker, int)
+            and blocker in named
+            and _same_observation(finding, root_evidence_ids, evidence_tools or {})
+        ):
+            return True
+    return False
+
+
+def keep_disputed_root_cause(verdict: ClaimVerdict) -> None:
+    """Record that a root cause rejected only by the model verifier is kept on the strength
+    of deterministic corroboration. It is never presented as better than partially supported."""
+    verdict.status = PARTIALLY_SUPPORTED
+    verdict.notes.append(
+        "kept although the AI verification pass disputed it: a deterministic rule "
+        "identified the same blocking session from the same evidence"
+    )
 
 
 def assess_confidence(
@@ -138,13 +191,10 @@ def assess_confidence(
         return "insufficient_evidence", ["no root cause was established from the evidence"]
 
     tools = evidence_tools or {}
-    root_ids = set(root_evidence_ids)
-    root_tools = {tools[e] for e in root_ids if e in tools}
     root_pids = mentioned_pids(root_text)
 
     def same_observation(finding: dict[str, Any]) -> bool:
-        ids = set(finding.get("evidence_ids", []))
-        return bool(ids & root_ids or {tools[e] for e in ids if e in tools} & root_tools)
+        return _same_observation(finding, root_evidence_ids, tools)
 
     def agrees(finding: dict[str, Any]) -> bool:
         blocker = (finding.get("facts") or {}).get("blocking_pid")
@@ -180,7 +230,12 @@ def assess_confidence(
     strong = root_verdict.status in (SUPPORTED, CITATIONS_VERIFIED) and corroborated
     if strong and not unsupported:
         return "well_supported", basis
-    if root_verdict.status == PARTIALLY_SUPPORTED:
+    if root_verdict.disputed_by_model:
+        basis.append(
+            "the AI verification pass disputed the root cause; it is kept because a "
+            "deterministic rule identified the same blocking session from the same evidence"
+        )
+    elif root_verdict.status == PARTIALLY_SUPPORTED:
         basis.append("the verification pass judged the root cause only partially supported")
     if not corroborated:
         basis.append("no deterministic rule corroborates the root cause")

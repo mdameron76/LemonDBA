@@ -1,6 +1,6 @@
 """Checks against a REAL Lemonade server with a real local model. No mocks.
 
-    lemonade pull Qwen3-4B-GGUF          # or any tool-capable local model
+    lemonade pull Qwen3-4B-Instruct-2507-GGUF          # or any tool-capable local model
     uv run pytest -m live_lemonade
 
 Skipped when no server answers at LEMONDBA_LEMONADE_BASE_URL (default

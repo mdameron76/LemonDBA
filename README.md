@@ -11,9 +11,9 @@ It is not a chatbot and it does not turn text into SQL. The model never gets a S
 never sees credentials, and never changes a database.
 
 > **Project status: early alpha (Phase 1).** The deterministic pipeline is implemented and
-> tested against real PostgreSQL. The Lemonade integration is implemented and
-> contract-tested, but has **not yet been run against a live Lemonade server**. See
-> [Status](#status).
+> tested against real PostgreSQL. AI investigation has been run end to end against a live
+> Lemonade server with one small model on one CPU-class Windows machine; it has not been
+> tried on AMD NPU or GPU hardware or on Linux. See [Status](#status).
 
 ## What it does
 
@@ -92,7 +92,7 @@ long they have waited, each linked to the evidence it came from.
 Install Lemonade on the host, pull a tool-capable model, and LemonDBA will find it:
 
 ```bash
-lemonade pull Qwen3-4B-GGUF
+lemonade pull Qwen3-4B-Instruct-2507-GGUF
 ```
 
 Details, Linux networking and an offline verification procedure are in
@@ -112,7 +112,7 @@ An engine is listed as supported only once its connector has passing integration
 
 Verified by automated tests on 2026-12-05 (Windows 11, Docker Desktop, PostgreSQL 17.12):
 
-- 105 unit tests: policy, redaction, secrets, rules, verifier, Lemonade provider contract,
+- 112 unit tests: policy, redaction, secrets, rules, verifier, Lemonade provider contract,
   local-model policy, investigation engine, HTTP API, migrations.
 - 34 integration tests against real PostgreSQL, including every diagnostic template, write
   rejection, privilege boundaries, timeouts and the live blocking scenario end to end.
@@ -122,13 +122,24 @@ Verified by automated tests on 2026-12-05 (Windows 11, Docker Desktop, PostgreSQ
   a health snapshot, and a live blocking investigation with its timeline, evidence and
   report export. There are no automated browser (Playwright) tests yet.
 
+Verified against a live Lemonade server on 2026-12-05 (Lemonade Server 2026.50.5, llama.cpp
+Vulkan backend, `Qwen3-4B-Instruct-2507-GGUF`, Intel i7-1255U with integrated graphics,
+mock provider disabled, strict local mode on):
+
+- The four live tests pass: server status and model discovery, local-model resolution, a
+  real tool call, and a full investigation against the demo database.
+- Scenario A through the running stack: the model planned, requested diagnostics through
+  the tool registry, and named the idle-in-transaction blocker and both waiting sessions.
+  Every citation resolved to stored evidence. The result was rated `partially_supported`.
+- One investigation took about ten minutes on this machine (roughly 5 tokens per second).
+  That is an observation from two runs, not a benchmark.
+
 Not yet verified:
 
-- **Inference against a live Lemonade server.** Four live tests exist and are skipped until
-  a server is reachable. Until they pass, treat the AI path as unproven.
-- Linux hosts (networking between containers and a host-bound Lemonade).
-- Any hardware-specific behaviour. Development so far was on a machine without an AMD NPU
-  or discrete GPU, so no performance figures are published.
+- AMD NPU or GPU hardware, and any other model. No performance figures are published.
+- Linux and macOS hosts (networking between containers and a host-bound Lemonade).
+- Offline operation (the procedure in [docs/lemonade.md](docs/lemonade.md) has not been
+  carried out).
 
 The mock inference provider exists for automated tests only. It is disabled by default,
 every result it produces is labelled **MOCK INFERENCE**, and it is not a demonstration of

@@ -270,6 +270,51 @@ async def test_independent_verifier_can_only_lower_confidence(make_harness: Harn
     assert detail.root_cause["verification_status"] == "partially_supported"
 
 
+def _verifier_rejects_root_cause() -> Any:
+    async def verify(messages: list[dict[str, Any]], tools: Any, count: int) -> Any:
+        verdict = {
+            "claim_id": "root_cause",
+            "verdict": "unsupported",
+            "note": "the evidence does not explicitly state the cause",
+        }
+        return reply(json.dumps({"verdicts": [verdict]}))
+
+    return verify
+
+
+async def test_verifier_alone_cannot_discard_a_root_cause_a_rule_corroborates(
+    make_harness: HarnessFactory,
+) -> None:
+    """Seen with a real 4B model: it found the blocker, then its own verification pass
+    rejected the claim. The deterministic rule named the same session from the same
+    evidence, so the root cause is kept, marked as disputed, and not rated above partial."""
+    harness = await make_harness(provider=ScriptedProvider(verify=_verifier_rejects_root_cause()))
+    detail = await harness.investigate()
+
+    assert detail.determination == "root_cause_identified"
+    assert detail.confidence == "partially_supported"
+    assert detail.root_cause is not None and detail.root_cause["withheld"] is False
+    assert detail.root_cause["verification_status"] == "partially_supported"
+    assert any("disputed" in note for note in detail.root_cause["verification_notes"])
+    assert any("disputed" in line for line in detail.confidence_basis)
+
+
+async def test_verifier_rejection_stands_without_deterministic_corroboration(
+    make_harness: HarnessFactory,
+) -> None:
+    async def conclude(messages: list[dict[str, Any]], tools: Any, count: int) -> Any:
+        # Real citation, but no session is named, so the rule cannot be said to agree.
+        return reply(conclusion("A lock is held too long.", [blocking_evidence_id(messages)]))
+
+    harness = await make_harness(
+        provider=ScriptedProvider(conclude=conclude, verify=_verifier_rejects_root_cause())
+    )
+    detail = await harness.investigate()
+
+    assert detail.determination == "insufficient_evidence"
+    assert detail.root_cause is not None and detail.root_cause["withheld"] is True
+
+
 # --- untrusted model output -----------------------------------------------------------
 
 
@@ -476,3 +521,41 @@ async def test_interrupted_investigations_are_marked_on_restart(
     assert await harness.state.engine.recover_interrupted() == 1
     detail = await harness.detail(investigation_id)
     assert detail.status == "interrupted"
+
+
+# --- context window -------------------------------------------------------------------
+
+
+class _LoadsOnFirstUse(ScriptedProvider):
+    """Reports a context length only once the model has been loaded, as Lemonade does."""
+
+    def __init__(self, loaded_context: int | None) -> None:
+        super().__init__()
+        self.loaded_context = loaded_context
+        self.listings = 0
+
+    async def list_models(self) -> list[Any]:
+        self.listings += 1
+        models = await super().list_models()
+        for model in models:
+            model.context_window = self.loaded_context if self.listings > 1 else None
+        return models
+
+
+async def test_context_window_is_read_again_after_the_model_loads(
+    make_harness: HarnessFactory,
+) -> None:
+    harness = await make_harness(provider=_LoadsOnFirstUse(4096))
+    resolved = await harness.state.runtime.resolve()
+    assert (resolved.context_window, resolved.context_window_source) == (4096, "server_reported")
+
+
+async def test_context_window_falls_back_and_says_so_when_never_reported(
+    make_harness: HarnessFactory,
+) -> None:
+    harness = await make_harness(provider=_LoadsOnFirstUse(None), context_window_fallback=8192)
+    resolved = await harness.state.runtime.resolve()
+    assert (resolved.context_window, resolved.context_window_source) == (
+        8192,
+        "configured_fallback",
+    )

@@ -127,6 +127,41 @@ def test_model_verifier_can_lower_but_never_raise() -> None:
     assert good.status == verifier.PARTIALLY_SUPPORTED
 
 
+def test_only_a_model_only_rejection_counts_as_a_dispute() -> None:
+    record = evidence("get_blocking_chains", [BLOCKING_ROW])
+    store = {record.evidence_id: record}
+    # Deterministic checks pass, the model verifier rejects: a dispute.
+    sound = verifier.verify_claim(Claim("c", "root_cause", "pid 1101", [record.evidence_id]), store)
+    verifier.merge_model_verdict(sound, "unsupported", "not explicit")
+    assert sound.status == verifier.UNSUPPORTED and sound.disputed_by_model
+    # Deterministic checks already failed: nothing for a rule to rescue.
+    invented = verifier.verify_claim(
+        Claim("c", "root_cause", "pid 9999", [record.evidence_id]), store
+    )
+    verifier.merge_model_verdict(invented, "unsupported", "no such session")
+    assert invented.status == verifier.UNSUPPORTED and not invented.disputed_by_model
+
+
+def test_rule_corroboration_requires_the_same_session_and_the_same_evidence() -> None:
+    finding = {"evidence_ids": ["ev_a"], "facts": {"blocking_pid": 1101}}
+    tools = {
+        "ev_a": "get_blocking_chains",
+        "ev_b": "get_blocking_chains",
+        "ev_c": "get_top_queries",
+    }
+
+    def corroborates(text: str, ids: list[str]) -> bool:
+        return verifier.rule_corroborates(
+            root_text=text, root_evidence_ids=ids, rule_findings=[finding], evidence_tools=tools
+        )
+
+    assert corroborates("Session pid 1101 is blocking others.", ["ev_a"])
+    assert corroborates("Session pid 1101 is blocking others.", ["ev_b"])  # same diagnostic
+    assert not corroborates("Session pid 2202 is blocking others.", ["ev_a"])  # other session
+    assert not corroborates("A lock is held too long.", ["ev_a"])  # names no session
+    assert not corroborates("Session pid 1101 is slow.", ["ev_c"])  # unrelated evidence
+
+
 def test_confidence_reflects_sufficiency_and_conflict() -> None:
     record = evidence("get_blocking_chains", [BLOCKING_ROW])
     rule = evaluate_rules([record])[0].as_dict()

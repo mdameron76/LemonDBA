@@ -57,6 +57,9 @@ services:
       LEMONDBA_MODEL_INVESTIGATION: ${LEMONDBA_MODEL_INVESTIGATION:-}
       LEMONDBA_INFERENCE_PROVIDER: ${LEMONDBA_INFERENCE_PROVIDER:-lemonade}
       LEMONDBA_ALLOW_MOCK_INFERENCE: ${LEMONDBA_ALLOW_MOCK_INFERENCE:-false}
+      # Wall-clock limit for one investigation. Raise it on CPU-class hardware, where a
+      # small model generates only a few tokens per second.
+      LEMONDBA_INVESTIGATION_MAX_SECONDS: ${LEMONDBA_INVESTIGATION_MAX_SECONDS:-600}
       LEMONDBA_DEMO_PG_HOST: demo-postgres
       LEMONDBA_DEMO_PG_PORT: "5432"
       # The monitoring password reaches the API only as this secret; it is never stored.

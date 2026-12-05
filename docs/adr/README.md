@@ -99,3 +99,21 @@ the same observation when they cite the same evidence or the same diagnostic.
 
 **Consequences.** No fabricated probabilities. The basis for each label is stored and
 shown.
+
+## 0010. A model verifier cannot, alone, discard a root cause that a rule corroborates
+
+**Context.** With a real 4B model, the investigation named the correct blocking session
+with valid citations, and then the same model's verification pass rejected the claim
+because the evidence "does not explicitly state" the cause. The result was reported as
+insufficient evidence although the deterministic blocking rule had found the same session.
+
+**Decision.** The model verifier can still only lower a claim. But when it is the only
+check that rejects a root cause (citations resolve, named sessions occur in the cited
+evidence) and a deterministic rule names the same blocking session from the same evidence
+or diagnostic, the root cause is kept, marked as disputed, and rated no higher than
+`partially_supported`. Without that corroboration the rejection stands and the root cause
+is withheld.
+
+**Consequences.** A weak verifier model no longer erases a correct, rule-backed result.
+The corroboration test is strict (the root cause must name the session), so it applies
+only where a rule exists; today that is lock blocking.

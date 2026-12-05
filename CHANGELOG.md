@@ -25,5 +25,6 @@ uses semantic versioning once it reaches 0.1.0.
 
 ### Known limitations
 
-- Inference has not yet been exercised against a live Lemonade server.
+- Inference has been exercised against a live Lemonade server with one model on one
+  CPU-class Windows machine only.
 - No authentication; localhost only.

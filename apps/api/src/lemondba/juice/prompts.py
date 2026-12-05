@@ -98,6 +98,9 @@ below. For each claim, decide whether the evidence it cites actually supports it
 - "supported": the cited evidence directly shows what the claim states.
 - "partially_supported": the evidence is related but does not show everything claimed.
 - "unsupported": the evidence does not show it, or contradicts it.
+Evidence is raw diagnostic rows. It never states a conclusion in words, so do not expect \
+it to. A claim is supported when the rows contain the facts it rests on: a row with \
+blocking_pid 12 and blocked_pid 34 supports "session 12 is blocking session 34".
 Judge only against the evidence shown. Reply with one JSON object and nothing else:
 {{"verdicts": [{{"claim_id": "<id>", "verdict": "supported" | "partially_supported" | \
 "unsupported", "note": "<one sentence>"}}]}}"""
