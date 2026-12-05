@@ -112,10 +112,15 @@ An engine is listed as supported only once its connector has passing integration
 
 Verified by automated tests on 2026-12-05 (Windows 11, Docker Desktop, PostgreSQL 17.12):
 
-- 103 unit tests: policy, redaction, secrets, rules, verifier, Lemonade provider contract,
+- 105 unit tests: policy, redaction, secrets, rules, verifier, Lemonade provider contract,
   local-model policy, investigation engine, HTTP API, migrations.
-- 35 integration tests against real PostgreSQL, including every diagnostic template, write
+- 34 integration tests against real PostgreSQL, including every diagnostic template, write
   rejection, privilege boundaries, timeouts and the live blocking scenario end to end.
+- 173 web console tests: API client, type contract against `docs/api/openapi.json`,
+  evidence viewer, timeline, status mapping, mock labelling, theme contrast (WCAG AA).
+- The web console was exercised by hand in a browser against the running stack: all pages,
+  a health snapshot, and a live blocking investigation with its timeline, evidence and
+  report export. There are no automated browser (Playwright) tests yet.
 
 Not yet verified:
 

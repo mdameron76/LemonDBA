@@ -46,7 +46,7 @@ database.
 | Scenario A (live blocking) detected and investigated end to end | Verified on the deterministic path and with the test mock |
 | Lemonade provider (discovery, streaming tool calls, metrics, strict local policy) | Written against the documented API; contract-tested with stubbed HTTP; **not yet run against a live Lemonade server** |
 | Scenario A with a real local model | **Blocked**: Lemonade is not installed on the development machine |
-| Investigation workspace UI | See `apps/web` and the milestone report |
+| Investigation workspace UI | Implemented (`apps/web`); unit and contract tested; checked by hand in a browser against the live stack and Scenario A. No automated browser tests yet |
 
 Exit criteria for Phase 1: the 17-step MVP acceptance workflow passes with a real model
 served by Lemonade, with the mock provider disabled.

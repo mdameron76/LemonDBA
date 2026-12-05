@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from lemondba.security.redaction import redact_secrets
 
-_RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+_RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "color_message"}
 
 
 class JsonFormatter(logging.Formatter):
