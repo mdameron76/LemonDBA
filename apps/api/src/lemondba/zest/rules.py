@@ -116,8 +116,11 @@ def _blocking_rule(evidence: EvidenceRecord, t: RuleThresholds) -> list[RuleFind
         )
         if len(blocked_pids) > len(directly_blocked):
             detail += (
-                f" {len(blocked_pids) - len(directly_blocked)} of them wait behind another "
-                "waiting session rather than directly on the blocker."
+                f" {len(blocked_pids) - len(directly_blocked)} of those sessions is queued "
+                "behind another waiting session rather than directly on the blocker."
+                if len(blocked_pids) - len(directly_blocked) == 1
+                else f" {len(blocked_pids) - len(directly_blocked)} of those sessions are "
+                "queued behind another waiting session rather than directly on the blocker."
             )
         if idle:
             detail += (

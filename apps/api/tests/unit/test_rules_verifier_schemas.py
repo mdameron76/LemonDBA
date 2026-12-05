@@ -59,7 +59,7 @@ def test_blocking_rule_follows_the_chain_to_the_root_blocker() -> None:
     assert finding.facts["blocked_pids"] == [2202, 3303]
     assert finding.facts["directly_blocked_pids"] == [2202]
     assert finding.facts["max_wait_seconds"] == 90.0
-    assert "wait behind another waiting session" in finding.detail
+    assert "queued behind another waiting session" in finding.detail
 
 
 def test_no_rule_fires_without_a_signal() -> None:
