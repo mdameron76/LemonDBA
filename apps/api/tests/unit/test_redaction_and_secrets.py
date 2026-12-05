@@ -60,3 +60,22 @@ def test_secret_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) ->
     assert resolve_secret("LEMONDBA_SECRET_UNIT") == "s3cret"
     with pytest.raises(SecretResolutionError):
         resolve_secret("LEMONDBA_SECRET_MISSING")
+
+
+def test_log_records_are_json_and_redacted() -> None:
+    import json
+    import logging
+
+    from lemondba.core.logging import JsonFormatter
+
+    record = logging.makeLogRecord(
+        {
+            "name": "lemondba.test",
+            "levelname": "ERROR",
+            "msg": "connect failed: postgresql://app:hunter2@db/x",
+            "investigation": "inq_1",
+        }
+    )
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["level"] == "ERROR" and payload["investigation"] == "inq_1"
+    assert "hunter2" not in payload["message"]
