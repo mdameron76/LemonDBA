@@ -94,7 +94,8 @@ async def test_no_endpoint_accepts_sql_or_executes_changes() -> None:
 async def test_published_openapi_document_matches_the_application() -> None:
     published = json.loads(OPENAPI_DOC.read_text(encoding="utf-8"))
     assert published == create_app().openapi(), (
-        "docs/api/openapi.json is stale; regenerate it: uv run --project apps/api python scripts/export_openapi.py"
+        "docs/api/openapi.json is stale; regenerate it with "
+        "`uv run --project apps/api python scripts/export_openapi.py`"
     )
 
 

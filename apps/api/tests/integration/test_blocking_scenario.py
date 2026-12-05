@@ -53,6 +53,16 @@ def blocking_scenario(target: TargetConfig) -> Iterator[None]:
     """Runs the real scenario generator in a thread and always cleans it up."""
     scenario.stop.clear()
     scenario.require_demo_database()
+    with psycopg.connect(WORKLOAD_DSN) as conn:
+        row = conn.execute(
+            "SELECT count(*) FROM pg_stat_activity "
+            "WHERE application_name LIKE 'lemondba-demo:%' AND pid <> pg_backend_pid()"
+        ).fetchone()
+    if row and row[0]:
+        pytest.fail(
+            "Scenario A is already running against the demo database and would interfere. "
+            "Stop it first: docker compose --profile scenarios rm -sf scenario-blocking"
+        )
     thread = threading.Thread(target=scenario.blocking, args=(120,), daemon=True)
     thread.start()
     try:
