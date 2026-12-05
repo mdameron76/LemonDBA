@@ -1,0 +1,103 @@
+# LemonDBA development and demonstration stack.
+#
+#   docker compose up -d --build                         API, web UI, synthetic demo database
+#   docker compose --profile scenarios up -d scenario-blocking    start Scenario A
+#   docker compose --profile scenarios rm -sf scenario-blocking   reset Scenario A
+#
+# AMD Lemonade runs on the host (for direct access to hardware acceleration) and is reached
+# through host.docker.internal. Every published port is bound to 127.0.0.1.
+#
+# The passwords below are defaults for the isolated synthetic demo database only. Override
+# them in .env; never reuse this pattern for a real database.
+
+name: lemondba
+
+services:
+  demo-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LEMONDBA_DEMO_ADMIN_PASSWORD:-demo-only-admin}
+      POSTGRES_DB: lemondba_demo
+      LEMONDBA_DEMO_MONITOR_PASSWORD: ${LEMONDBA_DEMO_MONITOR_PASSWORD:-demo-only-monitor}
+      LEMONDBA_DEMO_WORKLOAD_PASSWORD: ${LEMONDBA_DEMO_WORKLOAD_PASSWORD:-demo-only-workload}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - max_connections=60
+      - -c
+      - track_activity_query_size=4096
+      - -c
+      - log_lock_waits=on
+    volumes:
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - demo-pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${LEMONDBA_DEMO_PG_PORT:-54329}:5432"
+    healthcheck:
+      # TCP check: during first-time initialisation Postgres listens on the socket only,
+      # so this stays unhealthy until the synthetic data is fully loaded.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lemondba_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    environment:
+      LEMONDBA_ENV: ${LEMONDBA_ENV:-development}
+      LEMONDBA_LEMONADE_BASE_URL: ${LEMONDBA_LEMONADE_BASE_URL:-http://host.docker.internal:13305/v1}
+      LEMONDBA_LEMONADE_API_KEY: ${LEMONDBA_LEMONADE_API_KEY:-}
+      LEMONDBA_STRICT_LOCAL: ${LEMONDBA_STRICT_LOCAL:-true}
+      LEMONDBA_MODEL_INVESTIGATION: ${LEMONDBA_MODEL_INVESTIGATION:-}
+      LEMONDBA_INFERENCE_PROVIDER: ${LEMONDBA_INFERENCE_PROVIDER:-lemonade}
+      LEMONDBA_ALLOW_MOCK_INFERENCE: ${LEMONDBA_ALLOW_MOCK_INFERENCE:-false}
+      LEMONDBA_DEMO_PG_HOST: demo-postgres
+      LEMONDBA_DEMO_PG_PORT: "5432"
+      # The monitoring password reaches the API only as this secret; it is never stored.
+      LEMONDBA_SECRET_DEMO_PG_MONITOR: ${LEMONDBA_DEMO_MONITOR_PASSWORD:-demo-only-monitor}
+    extra_hosts:
+      # Makes host.docker.internal resolve on Linux as well (see docs for Lemonade binding).
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - lemondba-data:/data
+    ports:
+      - "127.0.0.1:${LEMONDBA_API_PORT:-8400}:8400"
+    depends_on:
+      demo-postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: apps/web
+    ports:
+      - "127.0.0.1:${LEMONDBA_WEB_PORT:-8410}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Scenario A: a transaction that holds a row lock while two sessions wait for it.
+  # Uses its own credentials and refuses to run against anything but the demo database.
+  scenario-blocking:
+    profiles: ["scenarios"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/workload.Dockerfile
+    environment:
+      LEMONDBA_DEMO_WORKLOAD_DSN: >-
+        host=demo-postgres port=5432 dbname=lemondba_demo user=lemondba_workload
+        password=${LEMONDBA_DEMO_WORKLOAD_PASSWORD:-demo-only-workload}
+    command: ["blocking", "--hold-seconds", "${LEMONDBA_SCENARIO_HOLD_SECONDS:-900}"]
+    stop_grace_period: 20s
+    depends_on:
+      demo-postgres:
+        condition: service_healthy
+
+volumes:
+  demo-pgdata:
+  lemondba-data:
